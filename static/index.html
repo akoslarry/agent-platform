@@ -1,0 +1,1226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>全自动代码助手 — 多Agent协作平台</title>
+<style>
+/* ==================== Reset & Variables ==================== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg-primary: #0f1117;
+  --bg-secondary: #161822;
+  --bg-tertiary: #1c1f2e;
+  --bg-hover: #242738;
+  --bg-input: #1a1d2e;
+  --border: #2a2d3e;
+  --border-active: #4f5eff;
+  --text-primary: #e4e6f0;
+  --text-secondary: #8b8fa8;
+  --text-muted: #5c5f78;
+  --accent: #4f5eff;
+  --accent-glow: rgba(79, 94, 255, 0.2);
+  --success: #34d399;
+  --warning: #fbbf24;
+  --error: #f87171;
+  --info: #60a5fa;
+  --phase-architect: #818cf8;
+  --phase-coder: #34d399;
+  --phase-tester: #fbbf24;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --shadow: 0 2px 12px rgba(0,0,0,0.3);
+  --font-mono: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Consolas', monospace;
+  --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  display: flex;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ==================== Sidebar ==================== */
+.sidebar {
+  width: 280px;
+  min-width: 280px;
+  height: 100vh;
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 10;
+}
+
+.sidebar-header {
+  padding: 20px 16px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-header h1 {
+  font-size: 16px;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--accent), #a78bfa);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 4px;
+}
+
+.sidebar-header .subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.btn-new {
+  width: 100%;
+  padding: 10px 16px;
+  margin-top: 12px;
+  background: linear-gradient(135deg, var(--accent), #6366f1);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+}
+
+.btn-new:hover { opacity: 0.9; transform: translateY(-1px); box-shadow: 0 4px 16px var(--accent-glow); }
+.btn-new:active { transform: translateY(0); }
+
+.session-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.session-list::-webkit-scrollbar { width: 4px; }
+.session-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.session-item {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: var(--transition);
+  margin-bottom: 4px;
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.session-item:hover { background: var(--bg-hover); }
+.session-item.active { background: var(--bg-tertiary); border-color: var(--border-active); }
+
+.session-item .session-title {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+
+.session-item .session-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  gap: 12px;
+}
+
+.session-item .delete-btn {
+  position: absolute;
+  right: 10px;
+  top: 12px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition: var(--transition);
+  font-size: 14px;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.session-item:hover .delete-btn { opacity: 1; }
+.session-item .delete-btn:hover { color: var(--error); background: rgba(248, 113, 113, 0.1); }
+
+.sidebar-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* ==================== Main Area ==================== */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.chat-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chat-area::-webkit-scrollbar { width: 6px; }
+.chat-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* Welcome message */
+.welcome {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+
+.welcome .icon { font-size: 48px; margin-bottom: 16px; }
+.welcome h2 { font-size: 20px; margin-bottom: 8px; color: var(--text-primary); }
+.welcome p { font-size: 14px; max-width: 500px; margin: 0 auto; line-height: 1.8; }
+
+/* User message */
+.msg-user {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.msg-user .bubble {
+  background: linear-gradient(135deg, var(--accent), #6366f1);
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: var(--radius-lg) var(--radius-lg) 4px var(--radius-lg);
+  max-width: 70%;
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+/* Phase card */
+.phase-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phase-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: var(--transition);
+  animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.phase-card.streaming {
+  border-color: var(--border-active);
+  box-shadow: 0 0 20px var(--accent-glow);
+}
+
+.phase-card-header {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: var(--transition);
+}
+
+.phase-card-header:hover { background: var(--bg-hover); }
+
+.phase-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.phase-icon.architect { background: rgba(129, 140, 248, 0.15); }
+.phase-icon.coder { background: rgba(52, 211, 153, 0.15); }
+.phase-icon.tester { background: rgba(251, 191, 36, 0.15); }
+
+.phase-info { flex: 1; min-width: 0; }
+
+.phase-label {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.phase-label .status-badge {
+  font-size: 10px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-weight: 500;
+}
+
+.status-badge.running { background: rgba(96, 165, 250, 0.15); color: var(--info); }
+.status-badge.done { background: rgba(52, 211, 153, 0.15); color: var(--success); }
+
+.phase-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.phase-chevron {
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: transform 0.2s;
+}
+
+.phase-card.expanded .phase-chevron { transform: rotate(180deg); }
+
+.phase-card-body {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.3s ease;
+  border-top: 1px solid transparent;
+}
+
+.phase-card.expanded .phase-card-body {
+  max-height: 600px;
+  overflow-y: auto;
+  border-top-color: var(--border);
+}
+
+.phase-card-body::-webkit-scrollbar { width: 4px; }
+.phase-card-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.phase-content {
+  padding: 16px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  max-height: 500px;
+  overflow-y: auto;
+}
+
+.phase-content::-webkit-scrollbar { width: 4px; }
+.phase-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* Final report */
+.final-report {
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.08), rgba(79, 94, 255, 0.08));
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  animation: fadeInUp 0.5s ease;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.final-report-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(52, 211, 153, 0.2);
+}
+
+.final-report-header .icon {
+  font-size: 24px;
+}
+
+.final-report-header h3 {
+  font-size: 16px;
+  color: var(--success);
+}
+
+.final-report-body {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.final-report-body code {
+  background: var(--bg-tertiary);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.final-report-body pre {
+  background: var(--bg-tertiary);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  margin: 8px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Typing indicator */
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+}
+
+.typing-dots { display: flex; gap: 4px; }
+.typing-dots span {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  animation: typingBounce 1.4s infinite;
+}
+.typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes typingBounce {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-6px); opacity: 1; }
+}
+
+/* Streaming text / Q&A assistant bubble */
+.msg-assistant {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.msg-assistant .bubble {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  padding: 14px 18px;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 4px;
+  max-width: 80%;
+  font-size: 14px;
+  line-height: 1.8;
+  word-break: break-word;
+  white-space: pre-wrap;
+  border: 1px solid var(--border);
+}
+
+.msg-assistant .bubble code {
+  background: var(--bg-hover);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.msg-assistant .bubble pre {
+  background: var(--bg-hover);
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  margin: 8px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.msg-assistant .bubble strong {
+  color: var(--accent);
+}
+
+/* Streaming cursor */
+.streaming-text {
+  position: relative;
+}
+
+.streaming-text::after {
+  content: '▊';
+  animation: blink 1s step-end infinite;
+  color: var(--accent);
+  margin-left: 2px;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+/* Input area */
+.input-area {
+  padding: 16px 32px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.input-wrapper {
+  display: flex;
+  gap: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 6px;
+  transition: var(--transition);
+}
+
+.input-wrapper:focus-within {
+  border-color: var(--border-active);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.input-wrapper input {
+  flex: 1;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-size: 14px;
+  padding: 10px 12px;
+  outline: none;
+  font-family: inherit;
+}
+
+.input-wrapper input::placeholder { color: var(--text-muted); }
+
+.btn-send {
+  background: linear-gradient(135deg, var(--accent), #6366f1);
+  color: #fff;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-send:hover:not(:disabled) { opacity: 0.9; }
+.btn-send:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* Empty state */
+.empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  color: var(--text-muted);
+  gap: 12px;
+}
+
+.empty-state .icon { font-size: 40px; }
+.empty-state p { font-size: 14px; }
+
+/* Loading spinner */
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid transparent;
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Toast */
+.toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  padding: 12px 20px;
+  border-radius: var(--radius);
+  color: #fff;
+  font-size: 13px;
+  z-index: 1000;
+  animation: toastIn 0.3s ease;
+  max-width: 360px;
+}
+
+.toast.error { background: var(--error); }
+.toast.success { background: var(--success); }
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .sidebar { width: 240px; min-width: 240px; }
+  .chat-area { padding: 16px; }
+  .input-area { padding: 12px 16px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ==================== Sidebar ==================== -->
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <h1>智能编程助手</h1>
+    <div class="subtitle">多Agent协作 · 问答 & 代码生成</div>
+    <button class="btn-new" onclick="createNewSession()">
+      <span>＋</span> 新建对话
+    </button>
+  </div>
+  <div class="session-list" id="sessionList">
+    <!-- Dynamically rendered -->
+  </div>
+  <div class="sidebar-footer">
+    <span class="status-dot"></span>
+    <span>DeepSeek v4 Flash</span>
+  </div>
+</aside>
+
+<!-- ==================== Main Chat Area ==================== -->
+<main class="main">
+  <div class="chat-area" id="chatArea">
+    <div class="welcome" id="welcomeMsg">
+      <div class="icon">🤖</div>
+      <h2>智能编程助手</h2>
+      <p>你可以让我帮你构建软件，也可以问我任何编程问题。<br>输入「构建一个待办事项管理器」试试代码生成，或直接提问「如何调试 Python 程序？」</p>
+    </div>
+  </div>
+
+  <div class="input-area">
+    <div class="input-wrapper">
+      <input
+        type="text"
+        id="userInput"
+        placeholder="输入需求或提问...（如「构建一个计算器」「这段代码怎么优化？」）"
+        onkeydown="handleKeyDown(event)"
+        disabled
+      />
+      <button class="btn-send" id="sendBtn" onclick="sendMessage()" disabled>
+        发送
+      </button>
+    </div>
+  </div>
+</main>
+
+<!-- ==================== Toast Container ==================== -->
+<div id="toastContainer"></div>
+
+<script>
+// ==================== State ====================
+let state = {
+  sessions: [],
+  activeSessionId: null,
+  isRunning: false,
+  currentPhaseCards: [],
+  streamBubble: null,       // 当前流式输出的气泡元素
+  streamContent: '',        // 累积的流式文本
+  isQAMode: false,          // 是否为问答模式
+};
+
+// ==================== API Helpers ====================
+const API = {
+  async listSessions() {
+    const res = await fetch('/api/sessions');
+    return (await res.json()).sessions;
+  },
+
+  async createSession(title) {
+    const res = await fetch('/api/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+    });
+    return (await res.json()).session;
+  },
+
+  async getSession(id) {
+    const res = await fetch(`/api/sessions/${id}`);
+    return await res.json();
+  },
+
+  async deleteSession(id) {
+    await fetch(`/api/sessions/${id}`, { method: 'DELETE' });
+  },
+
+  async getMessages(id) {
+    const res = await fetch(`/api/sessions/${id}/messages`);
+    return (await res.json()).messages;
+  },
+};
+
+// ==================== Toast ====================
+function showToast(msg, type = 'error') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = msg;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 3000);
+}
+
+// ==================== Phase Card Management ====================
+const PHASE_CONFIG = {
+  architect: { icon: '🏗️', label: '架构设计', color: 'architect', emoji: '📐' },
+  coder: { icon: '💻', label: '代码编写', color: 'coder', emoji: '📄' },
+  tester: { icon: '🧪', label: '测试审查', color: 'tester', emoji: '📋' },
+};
+
+function createPhaseCard(phase) {
+  const config = PHASE_CONFIG[phase] || { icon: '⚙️', label: phase, color: '', emoji: '📌' };
+
+  const group = document.createElement('div');
+  group.className = 'phase-card-group';
+  group.dataset.phaseGroup = phase;
+
+  const card = document.createElement('div');
+  card.className = 'phase-card streaming expanded';
+  card.dataset.phase = phase;
+
+  card.innerHTML = `
+    <div class="phase-card-header" onclick="this.closest('.phase-card').classList.toggle('expanded')">
+      <div class="phase-icon ${config.color}">${config.icon}</div>
+      <div class="phase-info">
+        <div class="phase-label">
+          ${config.emoji} ${config.label}
+          <span class="status-badge running"><span class="spinner" style="width:10px;height:10px"></span> 进行中</span>
+        </div>
+        <div class="phase-meta">等待中...</div>
+      </div>
+      <div class="phase-chevron">▼</div>
+    </div>
+    <div class="phase-card-body">
+      <div class="phase-content">正在准备...</div>
+    </div>
+  `;
+
+  group.appendChild(card);
+  return group;
+}
+
+function updatePhaseCard(group, phase, status, content, meta) {
+  const card = group.querySelector('.phase-card');
+  const badge = card.querySelector('.status-badge');
+  const metaEl = card.querySelector('.phase-meta');
+  const contentEl = card.querySelector('.phase-content');
+
+  if (status === 'running') {
+    card.classList.add('streaming');
+    badge.className = 'status-badge running';
+    badge.innerHTML = '<span class="spinner" style="width:10px;height:10px"></span> 进行中';
+  } else if (status === 'done') {
+    card.classList.remove('streaming');
+    badge.className = 'status-badge done';
+    badge.textContent = '✅ 完成';
+  }
+
+  if (meta) metaEl.textContent = meta;
+  if (content) contentEl.textContent = content;
+}
+
+function collapsePhaseCards() {
+  const chatArea = document.getElementById('chatArea');
+  const groups = chatArea.querySelectorAll('.phase-card-group');
+  groups.forEach(g => {
+    const card = g.querySelector('.phase-card');
+    card.classList.remove('expanded');
+  });
+}
+
+// ==================== Final Report ====================
+function createFinalReport(content, meta) {
+  const div = document.createElement('div');
+  div.className = 'final-report';
+
+  const fileList = meta?.files?.length
+    ? `<p style="margin-top:12px;color:var(--text-secondary);font-size:13px;">📦 生成文件: ${meta.files.join(', ')}</p>`
+    : '';
+
+  div.innerHTML = `
+    <div class="final-report-header">
+      <span class="icon">✅</span>
+      <h3>项目已完成 — 最终报告</h3>
+    </div>
+    <div class="final-report-body">${escapeHtml(content)}${fileList}</div>
+  `;
+
+  return div;
+}
+
+// ==================== Typing Indicator ====================
+function createTypingIndicator(text) {
+  const div = document.createElement('div');
+  div.className = 'typing-indicator';
+  div.innerHTML = `
+    <div class="typing-dots"><span></span><span></span><span></span></div>
+    <span style="font-size:13px;color:var(--text-muted)">${text}</span>
+  `;
+  return div;
+}
+
+// ==================== Render ====================
+function renderSessionList() {
+  const list = document.getElementById('sessionList');
+
+  if (state.sessions.length === 0) {
+    list.innerHTML = '<div style="text-align:center;padding:30px 20px;color:var(--text-muted);font-size:13px;">暂无对话<br>点击上方按钮开始</div>';
+    return;
+  }
+
+  list.innerHTML = state.sessions.map(s => `
+    <div class="session-item ${s.id === state.activeSessionId ? 'active' : ''}"
+         onclick="switchSession('${s.id}')">
+      <div class="session-title">${escapeHtml(s.title || '新对话')}</div>
+      <div class="session-meta">
+        <span>${formatDate(s.updated_at)}</span>
+        <span>${s.message_count} 条消息</span>
+      </div>
+      <button class="delete-btn" onclick="event.stopPropagation();deleteSession('${s.id}')" title="删除">×</button>
+    </div>
+  `).join('');
+}
+
+async function renderMessages(sessionId) {
+  const chatArea = document.getElementById('chatArea');
+  const welcome = document.getElementById('welcomeMsg');
+  if (welcome) welcome.style.display = 'none';
+
+  const messages = await API.getMessages(sessionId);
+
+  if (messages.length === 0) {
+    chatArea.innerHTML = '';
+    return;
+  }
+
+  chatArea.innerHTML = '';
+
+  for (const msg of messages) {
+    if (msg.role === 'user') {
+      const div = document.createElement('div');
+      div.className = 'msg-user';
+      div.innerHTML = `<div class="bubble">${escapeHtml(msg.content)}</div>`;
+      chatArea.appendChild(div);
+    } else if (msg.role === 'assistant' && msg.type === 'final_report') {
+      const report = createFinalReport(msg.content, msg.metadata || {});
+      chatArea.appendChild(report);
+    }
+  }
+}
+
+// ==================== Session Management ====================
+async function loadSessions() {
+  state.sessions = await API.listSessions();
+  renderSessionList();
+}
+
+async function createNewSession() {
+  try {
+    const session = await API.createSession();
+    state.sessions.unshift(session);
+    renderSessionList();
+    await switchSession(session.id);
+  } catch (e) {
+    showToast('创建会话失败: ' + e.message);
+  }
+}
+
+async function switchSession(sessionId) {
+  if (state.isRunning) {
+    showToast('请等待当前任务完成后再切换会话');
+    return;
+  }
+
+  state.activeSessionId = sessionId;
+  state.currentPhaseCards = [];
+  renderSessionList();
+
+  // Enable input
+  document.getElementById('userInput').disabled = false;
+  document.getElementById('sendBtn').disabled = false;
+
+  await renderMessages(sessionId);
+  updateInputPlaceholder();
+}
+
+async function deleteSession(sessionId) {
+  if (!confirm('确定删除此会话？所有数据将无法恢复。')) return;
+
+  try {
+    await API.deleteSession(sessionId);
+    state.sessions = state.sessions.filter(s => s.id !== sessionId);
+    renderSessionList();
+
+    if (state.activeSessionId === sessionId) {
+      state.activeSessionId = null;
+      document.getElementById('userInput').disabled = true;
+      document.getElementById('sendBtn').disabled = true;
+      const chatArea = document.getElementById('chatArea');
+      chatArea.innerHTML = `
+        <div class="welcome" id="welcomeMsg">
+          <div class="icon">🤖</div>
+          <h2>智能编程助手</h2>
+          <p>我可以帮你构建软件，也可以回答编程问题。<br>输入「构建一个待办事项管理器」或直接提问「Python 多线程怎么用？」</p>
+        </div>`;
+    }
+  } catch (e) {
+    showToast('删除失败: ' + e.message);
+  }
+}
+
+// ==================== Message Sending & Streaming ====================
+async function sendMessage() {
+  const input = document.getElementById('userInput');
+  const message = input.value.trim();
+
+  if (!message || !state.activeSessionId || state.isRunning) return;
+
+  // Clear input
+  input.value = '';
+  state.isRunning = true;
+  state.streamContent = '';
+  state.streamBubble = null;
+  state.currentPhaseCards = [];
+  state.isQAMode = false;
+  document.getElementById('sendBtn').disabled = true;
+
+  const chatArea = document.getElementById('chatArea');
+  const welcome = document.getElementById('welcomeMsg');
+  if (welcome) welcome.style.display = 'none';
+
+  // Add user message
+  const userMsg = document.createElement('div');
+  userMsg.className = 'msg-user';
+  userMsg.innerHTML = `<div class="bubble">${escapeHtml(message)}</div>`;
+  chatArea.appendChild(userMsg);
+
+  // Add typing indicator
+  const typing = createTypingIndicator('正在思考...');
+  chatArea.appendChild(typing);
+  scrollToBottom();
+
+  // Track current phase groups
+  const phaseGroups = {};
+
+  try {
+    const response = await fetch(`/api/sessions/${state.activeSessionId}/execute`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message }),
+    });
+
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.detail || '请求失败');
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        if (line.startsWith(': heartbeat')) continue;
+        if (!line.startsWith('data: ')) continue;
+
+        const data = line.slice(6).trim();
+        if (data === '[DONE]') continue;
+
+        try {
+          const event = JSON.parse(data);
+          handleStreamEvent(event, typing, phaseGroups, chatArea);
+        } catch (e) {
+          // Skip malformed JSON
+        }
+      }
+    }
+  } catch (e) {
+    showToast('执行失败: ' + e.message);
+    if (typing.parentNode) typing.remove();
+    if (state.streamBubble) {
+      state.streamBubble.classList.remove('streaming-text');
+    }
+  } finally {
+    state.isRunning = false;
+    document.getElementById('sendBtn').disabled = false;
+    document.getElementById('userInput').focus();
+    await loadSessions();
+  }
+}
+
+function ensureStreamBubble(chatArea, typingEl) {
+  if (!state.streamBubble) {
+    const div = document.createElement('div');
+    div.className = 'msg-assistant';
+    div.innerHTML = `<div class="bubble streaming-text"></div>`;
+    chatArea.insertBefore(div, typingEl);
+    state.streamBubble = div.querySelector('.bubble');
+  }
+  return state.streamBubble;
+}
+
+function handleStreamEvent(event, typingEl, phaseGroups, chatArea) {
+  switch (event.type) {
+
+    // ── Token 级流式输出 ──
+    case 'token':
+      if (typingEl && typingEl.parentNode) {
+        typingEl.parentNode.removeChild(typingEl);
+      }
+      const bubble = ensureStreamBubble(chatArea, typingEl);
+      state.streamContent += event.content;
+      bubble.textContent = state.streamContent;
+      scrollToBottom();
+      break;
+
+    // ── 流式内容块结束 ──
+    case 'stream_content':
+      const sb = ensureStreamBubble(chatArea, typingEl);
+      if (event.content && event.content !== state.streamContent) {
+        state.streamContent = event.content;
+        sb.textContent = state.streamContent;
+      }
+      sb.classList.remove('streaming-text');
+      state.streamBubble = null;  // 后续 token 会创建新 bubble
+      scrollToBottom();
+      break;
+
+    // ── Q&A 模式激活 ──
+    case 'qa_start':
+      state.isQAMode = true;
+      if (typingEl) typingEl.querySelector('span:last-child').textContent = event.message;
+      break;
+
+    // ── 工作流级别事件 ──
+    case 'workflow_start':
+      if (typingEl) typingEl.querySelector('span:last-child').textContent = event.message;
+      break;
+
+    case 'phase_start': {
+      const phase = event.phase;
+      if (!phaseGroups[phase]) {
+        phaseGroups[phase] = createPhaseCard(phase);
+        chatArea.insertBefore(phaseGroups[phase], typingEl);
+      }
+      updatePhaseCard(phaseGroups[phase], phase, 'running', null, event.message);
+      state.currentPhaseCards.push(phaseGroups[phase]);
+      scrollToBottom();
+      break;
+    }
+
+    case 'phase_progress': {
+      const phase = event.phase;
+      if (phaseGroups[phase]) {
+        updatePhaseCard(phaseGroups[phase], phase, 'running', null, event.message);
+      }
+      break;
+    }
+
+    case 'phase_complete': {
+      const phase = event.phase;
+      if (phaseGroups[phase]) {
+        const meta = event.length ? `${event.length} 字符` : '';
+        if (event.files?.length) {
+          updatePhaseCard(phaseGroups[phase], phase, 'done', event.content,
+            `已生成 ${event.files.length} 个文件 · ${meta}`);
+        } else {
+          updatePhaseCard(phaseGroups[phase], phase, 'done', event.content, meta);
+        }
+      }
+      break;
+    }
+
+    case 'file_created':
+      break;
+
+    // ── 模型调用事件 ──
+    case 'model_call':
+    case 'model_decision':
+      if (typingEl) {
+        if (event.type === 'model_decision') {
+          const toolNames = {
+            call_architect: '调用架构师',
+            call_coder: '调用代码工程师',
+            call_tester: '调用测试工程师',
+            check_completion: '检查完成状态',
+            answer_user_question: '回答用户问题',
+          };
+          const label = toolNames[event.tool] || event.tool;
+          if (event.tool === 'check_completion') {
+            typingEl.querySelector('span:last-child').textContent = '正在评估结果...';
+          } else if (event.tool === 'answer_user_question') {
+            typingEl.querySelector('span:last-child').textContent = '正在分析你的问题...';
+          } else {
+            typingEl.querySelector('span:last-child').textContent = `正在${label}...`;
+          }
+        }
+      }
+      break;
+
+    // ── 工具调用事件 ──
+    case 'tool_start':
+      if (typingEl && event.tool === 'answer_user_question') {
+        typingEl.querySelector('span:last-child').textContent = '正在准备回答...';
+      }
+      break;
+
+    case 'tool_complete':
+      break;
+
+    // ── 工作流完成 ──
+    case 'workflow_complete':
+      // 移除 typing indicator
+      if (typingEl && typingEl.parentNode) typingEl.remove();
+
+      // 如果是 Q&A 模式，确保流式气泡已完成
+      if (state.isQAMode && state.streamBubble) {
+        state.streamBubble.classList.remove('streaming-text');
+        state.streamBubble = null;
+      }
+
+      // 折叠所有阶段卡片
+      collapsePhaseCards();
+
+      // 对于代码生成模式，添加最终报告
+      if (!state.isQAMode) {
+        if (event.final_report) {
+          const report = createFinalReport(event.final_report, {
+            files: event.generated_files || [],
+            iterations: event.iterations,
+            status: event.status,
+          });
+          chatArea.appendChild(report);
+        }
+      }
+
+      // 刷新会话列表
+      loadSessions();
+      scrollToBottom();
+      break;
+
+    // ── 错误处理 ──
+    case 'error':
+      if (typingEl && typingEl.parentNode) typingEl.remove();
+      if (state.streamBubble) {
+        state.streamBubble.classList.remove('streaming-text');
+      }
+      showToast('执行出错: ' + event.message);
+      state.isRunning = false;
+      document.getElementById('sendBtn').disabled = false;
+      loadSessions();
+      break;
+  }
+}
+
+// ==================== Utilities ====================
+function scrollToBottom() {
+  const chatArea = document.getElementById('chatArea');
+  requestAnimationFrame(() => {
+    chatArea.scrollTop = chatArea.scrollHeight;
+  });
+}
+
+function escapeHtml(text) {
+  if (!text) return '';
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function formatDate(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  const now = new Date();
+  const diffMs = now - d;
+  const diffMin = Math.floor(diffMs / 60000);
+  const diffHr = Math.floor(diffMs / 3600000);
+
+  if (diffMin < 1) return '刚刚';
+  if (diffMin < 60) return `${diffMin}分钟前`;
+  if (diffHr < 24) return `${diffHr}小时前`;
+
+  const month = d.getMonth() + 1;
+  const day = d.getDate();
+  const hour = d.getHours().toString().padStart(2, '0');
+  const minute = d.getMinutes().toString().padStart(2, '0');
+  return `${month}/${day} ${hour}:${minute}`;
+}
+
+function updateInputPlaceholder() {
+  const input = document.getElementById('userInput');
+  input.placeholder = '输入需求或提问...（如「构建一个计算器」「怎么优化这段代码？」）';
+}
+
+function handleKeyDown(event) {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    sendMessage();
+  }
+}
+
+// ==================== Init ====================
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadSessions();
+
+  if (state.sessions.length > 0) {
+    await switchSession(state.sessions[0].id);
+  } else {
+    // Auto-create first session
+    await createNewSession();
+  }
+});
+
+// Global error handler
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('Unhandled promise rejection:', event.reason);
+  showToast('发生意外错误，请刷新页面重试');
+});
+</script>
+</body>
+</html>

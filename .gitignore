@@ -1,0 +1,27 @@
+# 会话数据（含用户对话记录、生成的代码）
+sessions/
+sessions.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# PyInstaller 构建产物
+build/
+dist/
+*.spec.bak
+
+# 编译产物
+*.exe
+
+# 环境变量（含 API 密钥）
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
